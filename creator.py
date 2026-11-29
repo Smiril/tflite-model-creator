@@ -1,8 +1,8 @@
 import os
 import subprocess
 
-#import coremltools as ct
-#import coremltools.optimize.coreml as cto
+import coremltools as ct
+import coremltools.optimize.coreml as cto
 import numpy as np
 import tensorflow as tf
 import tensorflow.lite as lite
@@ -347,21 +347,21 @@ class ModelTraining:
             )
 
         # 3. CoreML .mlpackage (Int8) -> für --device mps & --device npu
-        #logger.info("[3/4] Berechne CoreML .mlpackage (Int8) für Apple Silicon...")
-        #coreml_output_path = base_export_path.replace(".tflite", ".mlpackage")
-        #mlmodel = ct.convert(
-        #    model,
-        #    inputs=[ct.TensorType(name="input_1", shape=(1, img_h, img_w, 3))],
-        #    compute_units=ct.ComputeUnit.ALL,
-        #    minimum_deployment_target=ct.target.macOS13,
-        #)
-        #op_config = cto.OpLinearQuantizerConfig(
-        #    mode="linear_symmetric", dtype="int8"
-        #)
-        #opt_config = cto.OptimizationConfig(global_config=op_config)
-        #mlmodel_int8 = cto.linear_quantize_weights(mlmodel, config=opt_config)
-        #mlmodel_int8.save(coreml_output_path)
-        #logger.info(f"Gespeichert: {coreml_output_path}")
+        logger.info("[3/4] Berechne CoreML .mlpackage (Int8) für Apple Silicon...")
+        coreml_output_path = base_export_path.replace(".tflite", ".mlpackage")
+        mlmodel = ct.convert(
+            model,
+            inputs=[ct.TensorType(name="input_1", shape=(1, img_h, img_w, 3))],
+            compute_units=ct.ComputeUnit.ALL,
+            minimum_deployment_target=ct.target.macOS13,
+        )
+        op_config = cto.OpLinearQuantizerConfig(
+            mode="linear_symmetric", dtype="int8"
+        )
+        opt_config = cto.OptimizationConfig(global_config=op_config)
+        mlmodel_int8 = cto.linear_quantize_weights(mlmodel, config=opt_config)
+        mlmodel_int8.save(coreml_output_path)
+        logger.info(f"Gespeichert: {coreml_output_path}")
 
         # 4. Axelera AI Metis AIPU (.onnx -> .axm) -> für --device axelera
         logger.info("[4/4] Exportiere ONNX und kompiliere für Axelera Metis AIPU...")
