@@ -15,11 +15,11 @@ For 100 species make in `image/train` and `image/validate` 100 sub dirs for each
 
 ## Run the Code
 ```
-python creator.py image --num_classes 100 --image_size 224 --batch_size 32 --epochs 1000 --output_model_path output_model.tflite
+python3 creator.py --num_classes 1 --image_width 170 --image_heigth 115 --batch_size 32 --epochs 100 --output_model_path output
 ```
 
 ```
-python model-converter.py --input_model model.h5 --output_model_path model.tflite --image_size 224 --calib_dir ./image
+python3 model-converter.py --input_model model.h5 --output_model_path model.tflite --image_size 224 --calib_dir ./image
 ```
 
 ## Links
