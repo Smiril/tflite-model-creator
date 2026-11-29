@@ -38,11 +38,7 @@ class ModelTraining:
         parser.add_argument('--epochs', type=int, default=100, help='number of epochs')
         parser.add_argument('--help', action='help', default=argparse.SUPPRESS, help='show this help message and exit')
         return parser.parse_args()
-    
-    # Set directory paths
-    trainer_dir = 'image/train'
-    validate_dir = 'image/validate'
-    
+        
     # Set path for output label file
     label_path = 'labels.txt'
     
