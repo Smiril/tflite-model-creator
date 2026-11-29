@@ -136,10 +136,15 @@ class ModelTraining:
         logger.info(f"Labels gespeichert unter: {output_file}")
 
     def get_image_dataset(self):
-        """Erstellt Trainings- und Validierungs-Generatoren (unterstützt train/validate Ordner oder Split)."""
         dataset_path = self.download_kaggle_dataset()
+        logger.info(f"--- DEBUG: Dataset path found: {dataset_path} ---") # <-- ADD THIS LINE
+        
         train_subdir = os.path.join(dataset_path, "train")
         val_subdir = os.path.join(dataset_path, "validate")
+        
+        logger.info(f"--- DEBUG: Training subdir is: {train_subdir} ---") # <-- ADD THIS LINE
+        logger.info(f"--- DEBUG: Validation subdir is: {val_subdir} ---") # <-- ADD THIS LINE
+        
         has_explicit_split = os.path.isdir(train_subdir) and os.path.isdir(val_subdir)
         val_split = 0.0 if has_explicit_split else self.config.params_validation_split
 
