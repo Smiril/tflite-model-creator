@@ -1,7 +1,7 @@
 import os
 import subprocess
 import argparse
-import coremltools
+#import coremltools as ct
 import numpy as np
 import tensorflow as tf
 import tensorflow.lite as lite
@@ -30,12 +30,12 @@ class ModelTraining:
     @staticmethod
     def parse_args():
         parser = argparse.ArgumentParser(description='Train a MobileNetV2 image classification model',add_help=False)
-        parser.add_argument('image_dir', type=str, default='image', help='path to image directory')
-        parser.add_argument('--num_classes', type=int, default=100, help='number of classes')
-        parser.add_argument('--image_size', type=int, default=255, help='image size')
+        parser.add_argument('--num_classes', type=int, default=1, help='number of classes')
+        parser.add_argument('--image_width', type=int, default=224, help='image width size')
+        parser.add_argument('--image_heigth', type=int, default=224, help='image heigth size')
         parser.add_argument('--batch_size', type=int, default=32, help='batch size')
-        parser.add_argument('--output_model_path', type=str, default='model.h5', required=True, help='Path to output H5 model.')
-        parser.add_argument('--epochs', type=int, default=10000, help='number of epochs')
+        parser.add_argument('--output_model_path', type=str, default='output', required=True, help='Path to output model.')
+        parser.add_argument('--epochs', type=int, default=100, help='number of epochs')
         parser.add_argument('--help', action='help', default=argparse.SUPPRESS, help='show this help message and exit')
         return parser.parse_args()
     
@@ -107,7 +107,7 @@ class ModelTraining:
                 base_path,
                 "animal-image-dataset-90-different-animals",
                 "animals",
-                "animals",
+                "birds",
             ),
             os.path.join(
                 base_path,
@@ -167,7 +167,7 @@ class ModelTraining:
             validation_split=val_split,
         )
 
-        target_size = tuple(self.config.params_image_size)
+        target_size = (self.config.params_image_h,self.config.params_image_w)
         batch_size = self.config.params_batch_size
 
         if has_explicit_split:
@@ -272,7 +272,8 @@ class ModelTraining:
 
     def _build_mobilenetv2_model(self, num_classes: int) -> tf.keras.Model:
         """Erstellt das MobileNetV2-Modell inkl. Rescaling-Layer komplett from scratch."""
-        img_h, img_w = tuple(self.config.params_image_size)
+        img_h = (self.config.params_image_h)
+        img_w = (self.config.params_image_w)
         input_shape = (img_h, img_w, 3)
 
         inputs = tf.keras.Input(shape=input_shape, name="input_1")
@@ -342,7 +343,8 @@ class ModelTraining:
 
     def export_edge_models(self, model, val_generator):
         """Exportiert das trainierte Modell für TFLite, EdgeTPU, CoreML und Axelera AIPU."""
-        img_h, img_w = tuple(self.config.params_image_size)
+        img_h = (self.config.params_image_h)
+        img_w = (self.config.params_image_w)
         base_export_path = os.path.join(self.config.root_dir, "model.tflite")
 
         # 1. Standard TFLite (Float32) -> für --device cpu & --device gpu
@@ -354,84 +356,84 @@ class ModelTraining:
         logger.info(f"Gespeichert: {base_export_path}")
 
         # 2. Full-Integer Int8 TFLite -> für --device tpu (Coral Edge TPU)
-        logger.info("[2/4] Berechne Int8 TFLite für Edge TPU...")
+        #logger.info("[2/4] Berechne Int8 TFLite für Edge TPU...")
 
-        def representative_dataset():
-            val_generator.reset()
-            steps = min(100, len(val_generator))
-            for _ in range(steps):
-                images, _ = next(val_generator)
-                for i in range(images.shape):
-                    yield [np.expand_dims(images[i], axis=0).astype(np.float32)]
+        #def representative_dataset():
+        #    val_generator.reset()
+        #    steps = min(100, len(val_generator))
+        #    for _ in range(steps):
+        #        images, _ = next(val_generator)
+        #        for i in range(9):
+        #            yield [np.expand_dims(images[0], axis=0).astype(np.float32)]
 
-        int8_tflite_path = base_export_path.replace(".tflite", "_edgetpu_int8.tflite")
-        converter_int8 = lite.TFLiteConverter.from_keras_model(model)
-        converter_int8.optimizations = [tf.lite.Optimize.DEFAULT]
-        converter_int8.representative_dataset = representative_dataset
-        converter_int8.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
-        converter_int8.inference_input_type = tf.uint8
-        converter_int8.inference_output_type = tf.uint8
-        tflite_int8_model = converter_int8.convert()
-        with open(int8_tflite_path, "wb") as f:
-            f.write(tflite_int8_model)
-        logger.info(f"Gespeichert: {int8_tflite_path}")
+        #int8_tflite_path = base_export_path.replace(".tflite", "_edgetpu_int8.tflite")
+        #converter_int8 = lite.TFLiteConverter.from_keras_model(model)
+        #converter_int8.optimizations = [tf.lite.Optimize.DEFAULT]
+        #converter_int8.representative_dataset = representative_dataset
+        #converter_int8.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
+        #converter_int8.inference_input_type = tf.uint8
+        #converter_int8.inference_output_type = tf.uint8
+        #tflite_int8_model = converter_int8.convert()
+        #with open(int8_tflite_path, "wb") as f:
+        #    f.write(tflite_int8_model)
+        #logger.info(f"Gespeichert: {int8_tflite_path}")
 
-        try:
-            subprocess.run(
-                ["edgetpu_compiler", int8_tflite_path, "-o", self.config.root_dir],
-                check=True,
-            )
-            logger.info("EdgeTPU-Kompilierung erfolgreich abgeschlossen.")
-        except (FileNotFoundError, subprocess.CalledProcessError):
-            logger.info(
-                "Hinweis: edgetpu_compiler nicht gefunden. Auf Linux ausführen: "
-                f"edgetpu_compiler {int8_tflite_path}"
-            )
+        #try:
+        #    subprocess.run(
+        #        ["edgetpu_compiler", int8_tflite_path, "-o", self.config.root_dir],
+        #        check=True,
+        #    )
+        #    logger.info("EdgeTPU-Kompilierung erfolgreich abgeschlossen.")
+        #except (FileNotFoundError, subprocess.CalledProcessError):
+        #    logger.info(
+        #        "Hinweis: edgetpu_compiler nicht gefunden. Auf Linux ausführen: "
+        #        f"edgetpu_compiler {int8_tflite_path}"
+        #    )
 
         # 3. CoreML .mlpackage (Int8) -> für --device mps & --device npu
-        logger.info("[3/4] Berechne CoreML .mlpackage (Int8) für Apple Silicon...")
-        coreml_output_path = base_export_path.replace(".tflite", ".mlpackage")
-        mlmodel = ct.convert(
-            model,
-            inputs=[ct.TensorType(name="input_1", shape=(1, img_h, img_w, 3))],
-            compute_units=ct.ComputeUnit.ALL,
-            minimum_deployment_target=ct.target.macOS13,
-        )
-        op_config = cto.OpLinearQuantizerConfig(
-            mode="linear_symmetric", dtype="int8"
-        )
-        opt_config = cto.OptimizationConfig(global_config=op_config)
-        mlmodel_int8 = cto.linear_quantize_weights(mlmodel, config=opt_config)
-        mlmodel_int8.save(coreml_output_path)
-        logger.info(f"Gespeichert: {coreml_output_path}")
+        #logger.info("[3/4] Berechne CoreML .mlpackage (Int8) für Apple Silicon...")
+        #coreml_output_path = base_export_path.replace(".tflite", ".mlpackage")
+        #mlmodel = ct.convert(
+        #    model,
+        #    inputs=[ct.TensorType(name="input_1", shape=(1, img_h, img_w, 3))],
+        #    compute_units=ct.ComputeUnit.ALL,
+        #    minimum_deployment_target=ct.target.macOS13,
+        #)
+        #op_config = cto.OpLinearQuantizerConfig(
+        #    mode="linear_symmetric", dtype="int8"
+        #)
+        #opt_config = cto.OptimizationConfig(global_config=op_config)
+        #mlmodel_int8 = cto.linear_quantize_weights(mlmodel, config=opt_config)
+        #mlmodel_int8.save(coreml_output_path)
+        #logger.info(f"Gespeichert: {coreml_output_path}")
 
         # 4. Axelera AI Metis AIPU (.onnx -> .axm) -> für --device axelera
-        logger.info("[4/4] Exportiere ONNX und kompiliere für Axelera Metis AIPU...")
-        onnx_output_path = base_export_path.replace(".tflite", ".onnx")
-        axm_output_path = base_export_path.replace(".tflite", ".axm")
-        spec = (tf.TensorSpec((1, img_h, img_w, 3), tf.float32, name="input_1"),)
-        tf2onnx.convert.from_keras(
-            model,
-            input_signature=spec,
-            opset=15,
-            output_path=onnx_output_path,
-        )
-        logger.info(f"ONNX-Modell gespeichert: {onnx_output_path}")
+        #logger.info("[4/4] Exportiere ONNX und kompiliere für Axelera Metis AIPU...")
+        #onnx_output_path = base_export_path.replace(".tflite", ".onnx")
+        #axm_output_path = base_export_path.replace(".tflite", ".axm")
+        #spec = (tf.TensorSpec((1, img_h, img_w, 3), tf.float32, name="input_1"),)
+        #tf2onnx.convert.from_keras(
+        #    model,
+        #    input_signature=spec,
+        #    opset=15,
+        #    output_path=onnx_output_path,
+        #)
+        #logger.info(f"ONNX-Modell gespeichert: {onnx_output_path}")
 
-        try:
-            from axelera.compiler import compile_model
+        #try:
+        #    from axelera.compiler import compile_model
 
-            compile_model(
-                model_path=onnx_output_path,
-                output_path=axm_output_path,
-                calibration_dataset=self.calib_dir,
-            )
-            logger.info(f"Axelera AIPU-Modell gespeichert: {axm_output_path}")
-        except ImportError:
-            logger.info(
-                "Hinweis: axelera.compiler nicht gefunden. Auf Axelera-Host ausführen:n"
-                f"  axcompiler --model {onnx_output_path} --output {axm_output_path} --quantize"
-            )
+        #    compile_model(
+        #        model_path=onnx_output_path,
+        #        output_path=axm_output_path,
+        #        calibration_dataset=self.calib_dir,
+        #    )
+        #    logger.info(f"Axelera AIPU-Modell gespeichert: {axm_output_path}")
+        #except ImportError:
+        #    logger.info(
+        #        "Hinweis: axelera.compiler nicht gefunden. Auf Axelera-Host ausführen:n"
+        #        f"  axcompiler --model {onnx_output_path} --output {axm_output_path} --quantize"
+        #    )
 
     def train(self):
         """Erstellt das MobileNetV2-Modell from scratch, speichert .h5 und exportiert alle Zielformate."""
@@ -514,7 +516,8 @@ def main():
         def __init__(self, args):
             self.root_dir = './output'
             self.training_data = './data'
-            self.params_image_size = (args.image_size, args.image_size)
+            self.params_image_h = (args.image_heigth)
+            self.params_image_w = (args.image_width)
             self.params_batch_size = args.batch_size
             self.params_num_classes = args.num_classes
             self.params_epochs = args.epochs
