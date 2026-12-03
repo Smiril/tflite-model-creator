@@ -16,8 +16,8 @@ def parse_args():
   parser.add_argument('--input_model',type=str,required=True,help='Path to trained Keras model (.h5, .keras, or SavedModel directory)')
   parser.add_argument('--output_model_path',type=str,default='model.tflite',help='Base output path for .tflite model (default: model.tflite)')
   parser.add_argument('--calib_dir',type=str,default=None,help=('Path to validation/calibration image folder for real Int8 calibration (optional)'))
-  parser.add_argument('--image_heigth',type=int,default=224,help='Input image height (default: 224)')
-  parser.add_argument('--image_width',type=int,default=224,help='Input image width (default: 224)')
+  parser.add_argument('--image_heigth',type=int,default=170,help='Input image height (default: 170)')
+  parser.add_argument('--image_width',type=int,default=115,help='Input image width (default: 115)')
   parser.add_argument('--help',action='help',default=argparse.SUPPRESS,help='show this help message and exit')
   return parser.parse_args()
 
