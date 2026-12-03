@@ -15,7 +15,7 @@ For 100 species make in `image/train` and `image/validate` 100 sub dirs for each
 
 ## Run the Code
 ```
-python3 creator.py --num_classes 1 --image_width 115 --image_heigth 170 --batch_size 32 --epochs 100 --output_model_path output
+python3 creator.py --num_classes 7 --image_width 115 --image_heigth 170 --batch_size 32 --epochs 100 --output_model_path output
 ```
 
 ```
