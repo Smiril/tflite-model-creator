@@ -24,7 +24,8 @@ def parse_args():
         default="artifacts/model_training",
         help="Verzeichnis mit den exportierten Modellen und labels.txt",
     )
-    parser.add_argument("--image_size", type=int, default=224, help="Bildgröße (Standard: 224)")
+    parser.add_argument("--image_heigth", type=int, default=170, help="Bildgröße (Standard: 170)")
+    parser.add_argument("--image_width", type=int, default=115, help="Bildgröße (Standard: 115)")
     parser.add_argument("--top_k", type=int, default=3, help="Anzahl der Top-Vorhersagen")
     parser.add_argument("--runs", type=int, default=20, help="Anzahl Durchläufe für Benchmark-Messung")
     return parser.parse_args()
@@ -37,10 +38,10 @@ def load_labels(labels_path: str):
         return [line.strip() for line in f if line.strip()]
 
 
-def load_image(image_path: str, image_size: int, as_uint8: bool = False) -> np.ndarray:
+def load_image(image_path: str, image_heigth: int, image_width: int, as_uint8: bool = False) -> np.ndarray:
     if not os.path.exists(image_path):
         raise FileNotFoundError(f"Bild nicht gefunden: {image_path}")
-    img = Image.open(image_path).convert("RGB").resize((image_size, image_size))
+    img = Image.open(image_path).convert("RGB").resize((image_heigth,image_width))
     if as_uint8:
         arr = np.array(img, dtype=np.uint8)
     else:
@@ -55,7 +56,7 @@ def softmax(x: np.ndarray) -> np.ndarray:
     return e_x / e_x.sum()
 
 
-def run_tflite_cpu_gpu(model_path: str, image_path: str, image_size: int, device: str, runs: int):
+def run_tflite_cpu_gpu(model_path: str, image_path: str, image_heigth: int, image_width: int, device: str, runs: int):
     try:
         import tflite_runtime.interpreter as tflite
     except ImportError:
@@ -81,7 +82,7 @@ def run_tflite_cpu_gpu(model_path: str, image_path: str, image_size: int, device
 
     input_details = interpreter.get_input_details()
     output_details = interpreter.get_output_details()
-    input_data = load_image(image_path, image_size, as_uint8=False)
+    input_data = load_image(image_path, image_width, image_heigth, as_uint8=False)
 
     interpreter.set_tensor(input_details[0]["index"], input_data)
     interpreter.invoke()
@@ -97,7 +98,7 @@ def run_tflite_cpu_gpu(model_path: str, image_path: str, image_size: int, device
     return probs, latencies
 
 
-def run_edgetpu(model_path: str, image_path: str, image_size: int, runs: int):
+def run_edgetpu(model_path: str, image_path: str, image_width: int, image_heigth: int, runs: int):
     try:
         import tflite_runtime.interpreter as tflite
     except ImportError:
@@ -112,7 +113,7 @@ def run_edgetpu(model_path: str, image_path: str, image_size: int, runs: int):
 
     input_details = interpreter.get_input_details()
     output_details = interpreter.get_output_details()
-    input_data = load_image(image_path, image_size, as_uint8=True)
+    input_data = load_image(image_path, image_heigth, image_width, as_uint8=True)
 
     interpreter.set_tensor(input_details[0]["index"], input_data)
     interpreter.invoke()
@@ -134,7 +135,7 @@ def run_edgetpu(model_path: str, image_path: str, image_size: int, runs: int):
     return probs, latencies
 
 
-def run_coreml(mlpackage_path: str, image_path: str, image_size: int, device: str, runs: int):
+def run_coreml(mlpackage_path: str, image_path: str, image_width: int, image_heigth: int, device: str, runs: int):
     import coremltools as ct
 
     compute_unit = ct.ComputeUnit.CPU_AND_GPU if device == "mps" else ct.ComputeUnit.ALL
@@ -142,7 +143,7 @@ def run_coreml(mlpackage_path: str, image_path: str, image_size: int, device: st
 
     input_name = mlmodel.get_spec().description.input[0].name
     output_name = mlmodel.get_spec().description.output[0].name
-    input_data = load_image(image_path, image_size, as_uint8=False)
+    input_data = load_image(image_path, image_width, image_heigth, as_uint8=False)
 
     mlmodel.predict({input_name: input_data})
 
@@ -156,10 +157,10 @@ def run_coreml(mlpackage_path: str, image_path: str, image_size: int, device: st
     return probs, latencies
 
 
-def run_axelera(axm_path: str, image_path: str, image_size: int, runs: int):
+def run_axelera(axm_path: str, image_path: str, image_width: int, image_heigth: int, runs: int):
     from axelera.app import create_inference_session
 
-    input_data = load_image(image_path, image_size, as_uint8=False)
+    input_data = load_image(image_path, image_width, image_heigth, as_uint8=False)
     latencies = []
 
     with create_inference_session(axm_path) as session:
@@ -181,24 +182,24 @@ def main():
     if args.device in ("cpu", "gpu"):
         model_path = os.path.join(args.model_dir, "model.tflite")
         probs, latencies = run_tflite_cpu_gpu(
-            model_path, args.image, args.image_size, args.device, args.runs
+            model_path, args.image, args.image_width,args.image_heigth, args.device, args.runs
         )
 
     elif args.device == "tpu":
         compiled_path = os.path.join(args.model_dir, "model_edgetpu_int8_edgetpu.tflite")
         raw_int8_path = os.path.join(args.model_dir, "model_edgetpu_int8.tflite")
         model_path = compiled_path if os.path.exists(compiled_path) else raw_int8_path
-        probs, latencies = run_edgetpu(model_path, args.image, args.image_size, args.runs)
+        probs, latencies = run_edgetpu(model_path, args.image, args.image_width,args.image_heigth, args.runs)
 
     elif args.device in ("mps", "npu"):
         mlpackage_path = os.path.join(args.model_dir, "model.mlpackage")
         probs, latencies = run_coreml(
-            mlpackage_path, args.image, args.image_size, args.device, args.runs
+            mlpackage_path, args.image, args.image_width,args.image_heigth, args.device, args.runs
         )
 
     elif args.device == "axelera":
         axm_path = os.path.join(args.model_dir, "model.axm")
-        probs, latencies = run_axelera(axm_path, args.image, args.image_size, args.runs)
+        probs, latencies = run_axelera(axm_path, args.image, args.image_width,args.image_heigth, args.runs)
 
     probs = softmax(probs)
     top_indices = np.argsort(probs)[::-1][: args.top_k]
